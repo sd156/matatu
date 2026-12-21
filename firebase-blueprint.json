@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Public/member game table metadata and visible state for a 2-player online Matatu room (no private hands or draw deck order).",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the room host (immutable)." },
+        "hostName": { "type": "string", "description": "Short display name for the host player." },
+        "guestUid": { "type": "string", "description": "Firebase Auth UID of the joined guest player." },
+        "guestName": { "type": "string", "description": "Short display name for the guest player." },
+        "memberUids": { "type": "array", "items": { "type": "string" }, "description": "UIDs currently seated in the room (1 to 2 members)." },
+        "status": { "type": "string", "enum": ["WAITING", "PLAYING", "FINISHED"] },
+        "roundNumber": { "type": "integer", "description": "Current round index starting at 1." },
+        "roundOver": { "type": "boolean", "description": "True while the round showdown summary is displayed." },
+        "turnSeat": { "type": "integer", "description": "Active seat index (0 = host, 1 = guest)." },
+        "direction": { "type": "integer", "description": "Play direction (1 or -1)." },
+        "pendingPenalty": { "type": "integer", "description": "Stacked draw penalty count." },
+        "pendingPenaltyRank": { "type": "string", "description": "Optional rank label of active penalty." },
+        "activeSuit": { "type": "string", "enum": ["SPADES", "HEARTS", "CLUBS", "DIAMONDS"] },
+        "topCard": { "type": "string", "description": "Encoded top discard card RANK:SUIT:ID." },
+        "underCard": { "type": "string", "description": "Optional encoded previous discard card." },
+        "cutterCard": { "type": "string", "description": "Encoded cutter card RANK:SUIT:ID." },
+        "drawPileCount": { "type": "integer" },
+        "hostCardCount": { "type": "integer" },
+        "guestCardCount": { "type": "integer" },
+        "hostLastAction": { "type": "string" },
+        "guestLastAction": { "type": "string" },
+        "hostWins": { "type": "integer" },
+        "guestWins": { "type": "integer" },
+        "hasDrawnThisTurn": { "type": "boolean" },
+        "drawnPlayableCardId": { "type": "string" },
+        "winnerUid": { "type": "string" },
+        "winnerName": { "type": "string" },
+        "winReason": { "type": "string", "enum": ["EMPTY_HAND", "CUT_SHOWDOWN"] },
+        "cutByName": { "type": "string" },
+        "showdownHostCards": { "type": "array", "items": { "type": "string" } },
+        "showdownGuestCards": { "type": "array", "items": { "type": "string" } },
+        "hostPoints": { "type": "integer" },
+        "guestPoints": { "type": "integer" },
+        "hostCutInitiated": { "type": "boolean" },
+        "guestCutInitiated": { "type": "boolean" },
+        "bannerMsg": { "type": "string" },
+        "bannerTone": { "type": "string", "enum": ["GOLD", "CRIMSON", "JADE", "NEUTRAL"] },
+        "rules": { "type": "object", "description": "Host-selected house rules snapshot for the room." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "hostUid", "hostName", "memberUids", "status", "roundNumber", "roundOver",
+        "turnSeat", "direction", "pendingPenalty", "activeSuit", "topCard", "cutterCard",
+        "drawPileCount", "hostCardCount", "guestCardCount", "hostLastAction", "guestLastAction",
+        "hostWins", "guestWins", "hasDrawnThisTurn", "rules", "createdAt", "updatedAt"
+      ]
+    },
+    "PrivateHand": {
+      "title": "PrivateHand",
+      "description": "Single player's hidden card hand; readable only by that player and the host dealer.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "cards": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "ownerUid", "cards", "updatedAt"]
+    },
+    "HostDeck": {
+      "title": "HostDeck",
+      "description": "Secret draw pile and discard history readable and writable exclusively by the room host.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "drawPile": { "type": "array", "items": { "type": "string" } },
+        "discardHistory": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "drawPile", "discardHistory", "updatedAt"]
+    },
+    "OnlineMove": {
+      "title": "OnlineMove",
+      "description": "Guest move intent submitted to the host dealer for validation and application.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["PLAY", "DRAW", "PASS", "NEXT_ROUND"] },
+        "cardId": { "type": "string" },
+        "suit": { "type": "string", "enum": ["SPADES", "HEARTS", "CLUBS", "DIAMONDS"] },
+        "initiateCut": { "type": "boolean" },
+        "processed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "actorUid", "type", "processed", "createdAt"]
+    },
+    "OnlinePresence": {
+      "title": "OnlinePresence",
+      "description": "Global online user presence entry showing active display name and last active timestamp.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "lastSeen": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "lastSeen"]
+    },
+    "LobbyMessage": {
+      "title": "LobbyMessage",
+      "description": "Global chat message posted in the Kampala online lobby.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "text", "createdAt"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/online_rooms/{roomCode}": {
+      "schema": "OnlineRoom",
+      "description": "2-player online Matatu room metadata and live visible table state."
+    },
+    "/online_rooms/{roomCode}/private_hands/{seatUid}": {
+      "schema": "PrivateHand",
+      "description": "Hidden hand document isolated per seated player."
+    },
+    "/online_rooms/{roomCode}/host_secret/{docId}": {
+      "schema": "HostDeck",
+      "description": "Secret draw pile and discard order accessible only to the room host."
+    },
+    "/online_rooms/{roomCode}/moves/{moveId}": {
+      "schema": "OnlineMove",
+      "description": "Guest move intents validated and processed by the host dealer."
+    },
+    "/global_presence/{uid}": {
+      "schema": "OnlinePresence",
+      "description": "Online player heartbeat presence document."
+    },
+    "/global_lobby_chat/{msgId}": {
+      "schema": "LobbyMessage",
+      "description": "Global Kampala lobby chat message document."
+    }
+  }
+}

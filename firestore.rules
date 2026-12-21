@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidSuit(s) {
+      return s in ['SPADES', 'HEARTS', 'CLUBS', 'DIAMONDS'];
+    }
+
+    function isValidRulesMap(r) {
+      return r is map
+        && r.keys().hasAll([
+          'enablePickTwo', 'enablePickThree', 'allowStacking', 'enableSkipCards',
+          'enableWildAce', 'enableAceSpadesShield', 'enableCutterSeven', 'enableJokers',
+          'jokerPower', 'cutThreshold', 'enableTableJokes'
+        ])
+        && r.keys().hasOnly([
+          'enablePickTwo', 'enablePickThree', 'allowStacking', 'enableSkipCards',
+          'enableWildAce', 'enableAceSpadesShield', 'enableCutterSeven', 'enableJokers',
+          'jokerPower', 'cutThreshold', 'enableTableJokes'
+        ])
+        && r.enablePickTwo is bool
+        && r.enablePickThree is bool
+        && r.allowStacking is bool
+        && r.enableSkipCards is bool
+        && r.enableWildAce is bool
+        && r.enableAceSpadesShield is bool
+        && r.enableCutterSeven is bool
+        && r.enableJokers is bool
+        && r.jokerPower in ['PICK_FIVE', 'PICK_FOUR', 'WILD_ONLY']
+        && r.cutThreshold in ['STRICT', 'CLASSIC', 'ANY']
+        && r.enableTableJokes is bool;
+    }
+
+    function isValidOnlineRoom(data) {
+      return data.keys().hasAll([
+          'hostUid', 'hostName', 'memberUids', 'status', 'roundNumber', 'roundOver',
+          'turnSeat', 'direction', 'pendingPenalty', 'activeSuit', 'topCard', 'cutterCard',
+          'drawPileCount', 'hostCardCount', 'guestCardCount', 'hostLastAction', 'guestLastAction',
+          'hostWins', 'guestWins', 'hasDrawnThisTurn', 'rules', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostUid', 'hostName', 'guestUid', 'guestName', 'memberUids', 'status',
+          'roundNumber', 'roundOver', 'turnSeat', 'direction', 'pendingPenalty',
+          'pendingPenaltyRank', 'activeSuit', 'topCard', 'underCard', 'cutterCard',
+          'drawPileCount', 'hostCardCount', 'guestCardCount', 'hostLastAction',
+          'guestLastAction', 'hostWins', 'guestWins', 'hasDrawnThisTurn',
+          'drawnPlayableCardId', 'winnerUid', 'winnerName', 'winReason', 'cutByName',
+          'showdownHostCards', 'showdownGuestCards', 'hostPoints', 'guestPoints',
+          'hostCutInitiated', 'guestCutInitiated', 'bannerMsg', 'bannerTone',
+          'rules', 'stakeCoins', 'createdAt', 'updatedAt'
+        ])
+        && data.hostUid is string && data.hostUid.size() <= 128
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24
+        && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2
+        && data.hostUid in data.memberUids
+        && data.status in ['WAITING', 'PLAYING', 'FINISHED']
+        && data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 999
+        && data.roundOver is bool
+        && data.turnSeat in [0, 1]
+        && data.direction in [-1, 1]
+        && data.pendingPenalty is int && data.pendingPenalty >= 0 && data.pendingPenalty <= 60
+        && isValidSuit(data.activeSuit)
+        && data.topCard is string && data.topCard.size() <= 40
+        && data.cutterCard is string && data.cutterCard.size() <= 40
+        && data.drawPileCount is int && data.drawPileCount >= 0 && data.drawPileCount <= 54
+        && data.hostCardCount is int && data.hostCardCount >= 0 && data.hostCardCount <= 54
+        && data.guestCardCount is int && data.guestCardCount >= 0 && data.guestCardCount <= 54
+        && data.hostLastAction is string && data.hostLastAction.size() <= 80
+        && data.guestLastAction is string && data.guestLastAction.size() <= 80
+        && data.hostWins is int && data.hostWins >= 0 && data.hostWins <= 999
+        && data.guestWins is int && data.guestWins >= 0 && data.guestWins <= 999
+        && data.hasDrawnThisTurn is bool
+        && isValidRulesMap(data.rules)
+        && (!('stakeCoins' in data) || data.stakeCoins in [0, 100, 250, 500, 1000, 2500])
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPrivateHand(data) {
+      return data.keys().hasAll(['hostUid', 'ownerUid', 'cards', 'updatedAt'])
+        && data.keys().hasOnly(['hostUid', 'ownerUid', 'cards', 'updatedAt'])
+        && data.hostUid is string && data.hostUid.size() <= 128
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.cards is list && data.cards.size() <= 54
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHostDeck(data) {
+      return data.keys().hasAll(['hostUid', 'drawPile', 'discardHistory', 'updatedAt'])
+        && data.keys().hasOnly(['hostUid', 'drawPile', 'discardHistory', 'updatedAt'])
+        && data.hostUid is string && data.hostUid.size() <= 128
+        && data.drawPile is list && data.drawPile.size() <= 54
+        && data.discardHistory is list && data.discardHistory.size() <= 54
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidOnlineMove(data) {
+      return data.keys().hasAll(['hostUid', 'actorUid', 'type', 'processed', 'createdAt'])
+        && data.keys().hasOnly(['hostUid', 'actorUid', 'type', 'cardId', 'suit', 'initiateCut', 'processed', 'createdAt'])
+        && data.hostUid is string && data.hostUid.size() <= 128
+        && data.actorUid is string && data.actorUid.size() <= 128
+        && data.type in ['PLAY', 'DRAW', 'PASS', 'NEXT_ROUND']
+        && data.processed is bool
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidHostRoomUpdate(data, prev) {
+      return data.hostUid == prev.hostUid
+        && data.createdAt == prev.createdAt
+        && !data.diff(prev).affectedKeys().hasAny(['guestUid', 'guestName', 'memberUids', 'stakeCoins'])
+        && isValidOnlineRoom(data);
+    }
+
+    function isValidVoiceOrChatMessage(data) {
+      return data.senderUid is string && data.senderUid.size() <= 128
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 24
+        && data.memberUids is list && data.memberUids.size() == 2
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && (
+          (
+            data.kind == 'VOICE'
+            && data.keys().hasAll(['kind', 'senderUid', 'senderName', 'memberUids', 'audioBase64', 'durationMs', 'createdAt'])
+            && data.keys().hasOnly(['kind', 'senderUid', 'senderName', 'memberUids', 'audioBase64', 'durationMs', 'createdAt'])
+            && data.audioBase64 is string
+            && data.audioBase64.size() >= 16
+            && data.audioBase64.size() <= 60000
+            && data.durationMs is int
+            && data.durationMs >= 200
+            && data.durationMs <= 16000
+          )
+          || (
+            data.kind == 'TEXT'
+            && data.keys().hasAll(['kind', 'senderUid', 'senderName', 'memberUids', 'text', 'createdAt'])
+            && data.keys().hasOnly(['kind', 'senderUid', 'senderName', 'memberUids', 'text', 'createdAt'])
+            && data.text is string
+            && data.text.size() >= 1
+            && data.text.size() <= 200
+          )
+        );
+    }
+
+    match /online_rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode)
+        && (resource.data.status == 'WAITING' || request.auth.uid in resource.data.memberUids);
+
+      allow list: if isSignedIn()
+        && (resource.data.status == 'WAITING' || request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() && isValidRoomCode(roomCode)
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids[0] == request.auth.uid
+        && !('guestUid' in request.resource.data)
+        && request.resource.data.status == 'WAITING'
+        && request.resource.data.roundNumber == 1
+        && request.resource.data.hostWins == 0
+        && request.resource.data.guestWins == 0
+        && isValidOnlineRoom(request.resource.data);
+
+      allow update: if isSignedIn() && isValidRoomCode(roomCode)
+        && resource.data.status != 'FINISHED'
+        && (
+          (
+            resource.data.status == 'WAITING'
+            && request.auth.uid != resource.data.hostUid
+            && !('guestUid' in resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid', 'guestName', 'memberUids', 'updatedAt'])
+            && request.resource.data.guestUid == request.auth.uid
+            && request.resource.data.guestName is string
+            && request.resource.data.guestName.size() >= 1
+            && request.resource.data.guestName.size() <= 24
+            && request.resource.data.memberUids.size() == 2
+            && resource.data.hostUid in request.resource.data.memberUids
+            && request.auth.uid in request.resource.data.memberUids
+            && request.resource.data.updatedAt is timestamp
+            && request.resource.data.updatedAt <= request.time
+          )
+          || (
+            resource.data.hostUid == request.auth.uid
+            && isValidHostRoomUpdate(request.resource.data, resource.data)
+          )
+          || (
+            resource.data.get('guestUid', '') == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'bannerMsg', 'bannerTone', 'updatedAt'])
+            && request.resource.data.status == 'FINISHED'
+            && request.resource.data.updatedAt is timestamp
+            && request.resource.data.updatedAt <= request.time
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomCode)
+        && resource.data.hostUid == request.auth.uid
+        && resource.data.status == 'WAITING';
+
+      match /private_hands/{seatUid} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(seatUid)
+          && (
+            request.auth.uid == seatUid
+            || (resource != null && (resource.data.ownerUid == request.auth.uid || resource.data.hostUid == request.auth.uid))
+          );
+        allow list: if false;
+        allow create: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(seatUid)
+          && request.resource.data.hostUid == request.auth.uid
+          && request.resource.data.ownerUid == seatUid
+          && isValidPrivateHand(request.resource.data)
+          && get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.hostUid == request.auth.uid
+          && seatUid in get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.memberUids;
+        allow update: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(seatUid)
+          && resource.data.hostUid == request.auth.uid
+          && request.resource.data.hostUid == resource.data.hostUid
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && isValidPrivateHand(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /host_secret/{docId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(docId)
+          && resource != null
+          && resource.data.hostUid == request.auth.uid;
+        allow list: if false;
+        allow create: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(docId)
+          && request.resource.data.hostUid == request.auth.uid
+          && isValidHostDeck(request.resource.data)
+          && get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.hostUid == request.auth.uid;
+        allow update: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(docId)
+          && resource.data.hostUid == request.auth.uid
+          && request.resource.data.hostUid == resource.data.hostUid
+          && isValidHostDeck(request.resource.data);
+        allow delete: if false;
+      }
+
+      match /moves/{moveId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(moveId)
+          && (resource.data.hostUid == request.auth.uid || resource.data.actorUid == request.auth.uid);
+        allow list: if isSignedIn() && isValidRoomCode(roomCode)
+          && (resource.data.hostUid == request.auth.uid || resource.data.actorUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(moveId)
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.processed == false
+          && isValidOnlineMove(request.resource.data)
+          && get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.status == 'PLAYING'
+          && get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.hostUid == request.resource.data.hostUid
+          && get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.get('guestUid', '') == request.auth.uid;
+        allow update: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(moveId)
+          && resource.data.hostUid == request.auth.uid
+          && resource.data.processed == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['processed'])
+          && request.resource.data.processed == true;
+        allow delete: if false;
+      }
+
+      match /voice_clips/{clipId} {
+        allow get, list: if isSignedIn() && isValidRoomCode(roomCode)
+          && request.auth.uid in resource.data.memberUids;
+        allow create: if isSignedIn() && isValidRoomCode(roomCode) && isValidId(clipId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.auth.uid in request.resource.data.memberUids
+          && isValidVoiceOrChatMessage(request.resource.data)
+          && request.auth.uid in get(/databases/$(database)/documents/online_rooms/$(roomCode)).data.memberUids;
+        allow update, delete: if false;
+      }
+    }
+
+    // Global Presence collection for players online
+    match /global_presence/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && isValidId(uid)
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['uid', 'displayName', 'lastSeen'])
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'lastSeen'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.lastSeen is timestamp
+        && request.resource.data.lastSeen <= request.time;
+      allow delete: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    // Global Kampala Lobby Chat collection
+    match /global_lobby_chat/{msgId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(msgId)
+        && request.resource.data.keys().hasAll(['senderUid', 'senderName', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['senderUid', 'senderName', 'text', 'createdAt'])
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.senderName is string
+        && request.resource.data.senderName.size() >= 1
+        && request.resource.data.senderName.size() <= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 1
+        && request.resource.data.text.size() <= 300
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt <= request.time;
+      allow update, delete: if false;
+    }
+  }
+}

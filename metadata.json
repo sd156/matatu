@@ -1,0 +1,6 @@
+{
+  "name": "Matatu",
+  "description": "Classic Ugandan Matatu shedding card game with authentic cutter rules, Pick 2 & Pick 3 stacking, Ace wild suits, and smart AI opponents.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
